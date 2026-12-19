@@ -46,8 +46,6 @@ class SdssShapeResult;
 
 /**
  *  @brief A C++ control class to handle SdssShapeAlgorithm's configuration
- *
- *  @copydetails SdssShapeControl
  */
 class SdssShapeControl {
 public:
@@ -58,7 +56,7 @@ public:
     LSST_CONTROL_FIELD(tol2, float, "Convergence tolerance for FWHM");
     LSST_CONTROL_FIELD(doMeasurePsf, bool, "Whether to also compute the shape of the PSF model");
 
-    /// @copydoc SdssShapeControl::SdssShapeControl
+    /// Construct a control object with the default values of the fields.
     SdssShapeControl()
             : background(0.0), maxIter(100), maxShift(), tol1(1E-5), tol2(1E-4), doMeasurePsf(true) {}
 };
@@ -78,8 +76,6 @@ public:
      *  @param[in,out] schema        Schema to add fields to.
      *  @param[in]     name          Name prefix for all fields; "_xx", "_yy", etc. will be appended to this
      *                               to form the full field names.
-     *  @param[in]     numFlags      Integer to accommodate not setting the Psf shape fields when
-     *                               doMeasurePsf is false.
      *  @param[in]     doMeasurePsf  Boolean indicating whether or not the Psf is being measured (as
      *                               set in the SdssShapeControl class).
      */

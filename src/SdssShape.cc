@@ -927,9 +927,11 @@ void SdssShapeAlgorithm::fail(afw::table::SourceRecord &measRecord, MeasurementE
     INSTANTIATE_IMAGE(afw::image::Image<PIXEL>); \
     INSTANTIATE_IMAGE(afw::image::MaskedImage<PIXEL>);
 
+/// @cond
 INSTANTIATE_PIXEL(int);
 INSTANTIATE_PIXEL(float);
 INSTANTIATE_PIXEL(double);
+/// @endcond
 
 SdssShapeTransform::SdssShapeTransform(Control const &ctrl, std::string const &name,
                                        afw::table::SchemaMapper &mapper)

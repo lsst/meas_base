@@ -122,6 +122,7 @@ public:
      *   @param[in]   image                 Image or MaskedImage to be measured.  If a MaskedImage is
      *                                      provided, uncertainties will be returned as well as instFluxes.
      *   @param[in]   ellipse               Ellipse that defines the outer boundary of the aperture.
+     *   @param[in]   ctrl                  Control object.
      */
     template <typename T>
     static Result computeNaiveFlux(afw::image::Image<T> const& image,
@@ -181,10 +182,10 @@ public:
      *
      *  Given a plugin name (e.g. base_CircularApertureFlux) and an aperture radius (e.g. 12 pixels)
      *  return an appropriate prefix for table fields to contain the measurement results (e.g.
-     *  base_CircularApertureFlux_12_0). Table fields can then be created named <prefix>_instFlux,
-     *  <prefix>_instFluxErr, etc.
+     *  base_CircularApertureFlux_12_0). Table fields can then be created named `<prefix>_instFlux`,
+     *  `<prefix>_instFluxErr`, etc.
      *
-     * @param[in] pluginName      Name of measurement plugin.
+     * @param[in] name            Name of measurement plugin.
      * @param[in] radius          Aperture radius (pixels).
      * @returns   Table field name prefix.
      */

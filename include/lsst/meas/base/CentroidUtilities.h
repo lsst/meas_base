@@ -209,7 +209,7 @@ public:
      *
      *  @param[in,out] schema        Schema to which the flag_resetToPeak is to be added
      *  @param[in]  name             The name of the algorithm we will be checking
-     *  @param[in]  doFootprintCheck Check if centroid is within footprint
+     *  @param[in]  inside           Check if centroid is within footprint
      *  @param[in]  maxDistFromPeak  If >0; maximum distance in pixels between the footprint
      *                                peak and centroid allowed before resetToPeak flag is set.
      */

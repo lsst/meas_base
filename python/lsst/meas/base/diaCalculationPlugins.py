@@ -307,7 +307,9 @@ class LombScarglePeriodogramMulti(DiaObjectCalculationPlugin):
             The False-Alarm probability Baluev approximation.
 
         Notes
-        ----------
+        -----
+        The approximation is described by [1]_ and [2]_.
+
         .. [1] Baluev, R. V. 2008, MNRAS, 385, 1279
         .. [2] Süveges, M., Guy, L.P., Eyer, L., et al. 2015, MNRAS, 450, 2052
         """

@@ -161,7 +161,6 @@ public:
      *      FlagDefinitionList flagDefinitions;
      *      FlagDefinition const FAILURE = flagDefinitions.addFailureFlag();
      *      FlagDefinition const FAILURE_MODE = flagDefinitions.add("flag_mode", "Specific failure flag");
-     *  @endcode
      */
 
     /**
@@ -208,8 +207,8 @@ public:
      *  This is primarily intended for use by forced measurement algorithms that need to parse the flags
      *  of the single-frame measurement algorithms providing their reference parameters.
      *
-     *  @param[in]   A SubSchema object that holds the fields to extract and their namespace.
-     *               Obtainable from the arguments to addFields() as "schema[prefix]".
+     *  @param[in]   s         A SubSchema object that holds the fields to extract and their namespace.
+     *                         Obtainable from the arguments to addFields() as "schema[prefix]".
      *  @param[in]   flagDefs  Reference to a FlagDefinitionList
      *  @param[in]   exclDefs  optional FlagDefinitionList of flags to exclude
      *

@@ -250,8 +250,10 @@ ApertureFluxAlgorithm::Result ApertureFluxAlgorithm::computeFlux(afw::image::Mas
     template ApertureFluxAlgorithm::Result ApertureFluxAlgorithm::computeNaiveFlux(                     \
             afw::image::MaskedImage<T> const &, afw::geom::ellipses::Ellipse const &, Control const &)
 
+/// @cond
 INSTANTIATE(float);
 INSTANTIATE(double);
+/// @endcond
 
 ApertureFluxTransform::ApertureFluxTransform(Control const &ctrl, std::string const &name,
                                              afw::table::SchemaMapper &mapper)

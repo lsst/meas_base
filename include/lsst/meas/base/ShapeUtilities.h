@@ -120,6 +120,7 @@ public:
      *                         to form the full field names.
      *  @param[in]     doc     String used as the documentation for the xx, yy, xy fields.
      *  @param[in] uncertainty Enum indicating which (if any) uncertainty values will be saved.
+     *  @param[in] coordType   Whether the fields are in pixel or celestial coordinates.
      *
      *  The unit for all fields will be pixels^2 (pixels^4 for covariances).
      */

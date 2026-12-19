@@ -71,7 +71,7 @@ public:
      *
      *  Python plugins will delegate to this method.
      *
-     *  @param[in,out] record      Record used to save outputs and retrieve positions.
+     *  @param[in,out] measRecord  Record used to save outputs and retrieve positions.
      *  @param[in]     exposure    Image to be measured.
      */
     virtual void measure(afw::table::SourceRecord& measRecord,
