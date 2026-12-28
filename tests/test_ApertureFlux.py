@@ -190,9 +190,12 @@ class CircularApertureFluxTestCase(AlgorithmTestCase, lsst.utils.tests.TestCase)
                 else:
                     self.assertTrue(record.schema.join(prefix, "flag_sincCoeffsTruncated")
                                     not in record.getSchema())
-                    self.assertEqual(record.get(record.schema.join(prefix, "flag")), radius >= 50)
+                    # The source is at the center of the image, so an aperture
+                    # with a radius of half the image size just fits.
+                    truncated = radius > 0.5*self.bbox.getWidth()
+                    self.assertEqual(record.get(record.schema.join(prefix, "flag")), truncated)
                     self.assertEqual(record.get(record.schema.join(prefix, "flag_apertureTruncated")),
-                                     radius >= 50)
+                                     truncated)
                 # Test that the instFluxes and uncertainties increase as we
                 # increase the apertures, or that they match the true instFlux
                 # within 3 sigma.  This is just a test as to whether the
