@@ -139,6 +139,21 @@ class SdssCentroidTestCase(AlgorithmTestCase, lsst.utils.tests.TestCase):
                     xErrList.append(record.get("base_SdssCentroid_xErr"))
                 self.assertFloatsAlmostEqual(np.mean(xErrList), np.std(xList), rtol=0.3)  # rng dependent
 
+    def testUncertaintyUnits(self):
+        """Test that the uncertainty does not depend on the units of the image.
+        """
+        algorithm, schema = self.makeAlgorithm()
+        exposure, catalog = self.dataset.realize(10.0, schema, randomSeed=0)
+        record = catalog[0]
+        errors = []
+        for scale in (1.0, 1E-4):
+            scaled = exposure.clone()
+            scaled.image.array[:, :] *= scale
+            scaled.variance.array[:, :] *= scale**2
+            algorithm.measure(record, scaled)
+            errors.append((record.get("base_SdssCentroid_xErr"), record.get("base_SdssCentroid_yErr")))
+        self.assertFloatsAlmostEqual(np.array(errors[1]), np.array(errors[0]), rtol=1E-4)
+
     def testEdge(self):
         task = self.makeSingleFrameMeasurementTask("base_SdssCentroid")
         exposure, catalog = self.dataset.realize(10.0, task.schema, randomSeed=2)

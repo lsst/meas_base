@@ -120,7 +120,7 @@ float astrom_errors(float skyVar,      // variance of pixels at the sky level
     }
 
     xVar = sVar * pow(1 / d + k / (4 * As) * (1 - 12 * s * s / (d * d)), 2) +
-           dVar * pow(s / (d * d) - k / (4 * As) * 8 * s * s / (d * d * d), 2);
+           dVar * pow(s / (d * d) - k / (4 * As) * 8 * s * s * s / (d * d * d), 2);
 
     return (xVar >= 0 ? sqrt(xVar) : NAN);
 }
