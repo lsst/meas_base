@@ -117,6 +117,28 @@ class SdssCentroidTestCase(AlgorithmTestCase, lsst.utils.tests.TestCase):
             self.assertLess(abs(xMean - x), 3.0*xErrMean / nSamples**0.5)   # rng dependent
             self.assertLess(abs(yMean - y), 3.0*yErrMean / nSamples**0.5)   # rng dependent
 
+    def testBinnedUncertainty(self):
+        """Test that the reported uncertainty of an extended source, for which
+        the image is binned, agrees with a Monte Carlo test.
+        """
+        shape = lsst.afw.geom.Quadrupole(12.0, 12.0, 0.0)
+        dataset = lsst.meas.base.tests.TestDataset(self.bbox)
+        dataset.addSource(100000.0, self.center, shape)
+        for binmax in (1, 16):
+            with self.subTest(binmax=binmax):
+                ctrl = lsst.meas.base.SdssCentroidControl()
+                ctrl.binmax = binmax
+                algorithm, schema = self.makeAlgorithm(ctrl)
+                xList = []
+                xErrList = []
+                for repeat in range(300):
+                    exposure, catalog = dataset.realize(100.0, schema, randomSeed=repeat)
+                    record = catalog[0]
+                    algorithm.measure(record, exposure)
+                    xList.append(record.get("base_SdssCentroid_x"))
+                    xErrList.append(record.get("base_SdssCentroid_xErr"))
+                self.assertFloatsAlmostEqual(np.mean(xErrList), np.std(xList), rtol=0.3)  # rng dependent
+
     def testEdge(self):
         task = self.makeSingleFrameMeasurementTask("base_SdssCentroid")
         exposure, catalog = self.dataset.realize(10.0, task.schema, randomSeed=2)

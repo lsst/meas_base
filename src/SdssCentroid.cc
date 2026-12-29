@@ -275,8 +275,9 @@ std::tuple<MaskedImageT, double, int> smoothAndBinImage(std::shared_ptr<afw::det
     }
 
     afw::math::convolve(smoothedImage, *binnedImage, *kernel, afw::math::ConvolutionControl());
-    *smoothedImage.getVariance() *= binX * binY * nEffective;  // We want the per-pixel variance, so undo the
-                                                               // effects of binning and smoothing
+    // The centroid is measured in units of binned pixels, so we want the variance of one binned pixel;
+    // undo the effect of smoothing, but not that of binning.
+    *smoothedImage.getVariance() *= nEffective;
 
     return std::make_tuple(smoothedImage, smoothingSigma, 0);
 }
