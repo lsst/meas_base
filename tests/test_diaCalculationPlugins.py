@@ -19,6 +19,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import math
+import statistics
 import warnings
 
 from astropy.stats import median_absolute_deviation
@@ -1447,6 +1449,30 @@ class TestMultiLombScarglePeriodogram(lsst.utils.tests.TestCase):
         self.assertAlmostEqual(diaObjects.at[objId, "g_multiAmp"], 0.029, delta=0.01)
         self.assertAlmostEqual(diaObjects.at[objId, "u_multiPhase"], -2.0, delta=0.2)
         self.assertAlmostEqual(diaObjects.at[objId, "g_multiPhase"], 1.0, delta=0.1)
+
+    def testBaluevFapFollowsDMTN221(self):
+        """The Baluev FAP must follow DMTN-221 eq. 4 for every number of
+        detections, whose leading factor is Gamma((N - 1)/2)/Gamma((N - 2)/2),
+        and whose f_u is the maximum computed frequency of the periodogram.
+
+        Checked here against an independent evaluation of eq. 4 for both odd
+        and even N: an integer-factorial stand-in for the Gamma quotient agrees
+        with it at no N at all, while being within a factor of two of it at
+        some, so a test on a single N cannot stand in for this one.
+        """
+        rng = np.random.default_rng(42)
+        maxFrequency = 6.0
+        for n in (9, 10, 11, 12, 15, 20, 25):
+            time = np.sort(rng.uniform(0, 365.0, n))
+            for zmax in (0.5, 0.9):
+                expected = (math.gamma((n - 1)/2) / math.gamma((n - 2)/2)
+                            * np.sqrt(4*np.pi*statistics.variance(time))
+                            * maxFrequency
+                            * (1 - zmax)**((n - 4)/2)
+                            * np.sqrt(zmax))
+                actual = LombScarglePeriodogramMulti.calculate_baluev_fap(
+                    time, n, maxFrequency, zmax)
+                self.assertFloatsAlmostEqual(actual, expected, rtol=1e-12)
 
     def testCalculateTwoSources(self):
         """Test Mulitband Lomb Scargle Periodogram with 2 sources (minimum
