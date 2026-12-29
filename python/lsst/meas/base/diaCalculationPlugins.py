@@ -32,6 +32,7 @@ from astropy.stats import median_absolute_deviation
 import numpy as np
 import pandas as pd
 from scipy.optimize import lsq_linear
+from scipy.special import gammaln
 
 import lsst.geom as geom
 import lsst.pex.config as pexConfig
@@ -39,7 +40,6 @@ import lsst.pipe.base as pipeBase
 import lsst.sphgeom as sphgeom
 from astropy.timeseries import LombScargle
 from astropy.timeseries import LombScargleMultiband
-import math
 import statistics
 
 from .diaCalculation import (
@@ -287,7 +287,7 @@ class LombScarglePeriodogramMulti(DiaObjectCalculationPlugin):
         return cls.DEFAULT_CATALOGCALCULATION
 
     @staticmethod
-    def calculate_baluev_fap(time, n, maxPeriod, zmax):
+    def calculate_baluev_fap(time, n, maxFrequency, zmax):
         """Calculate the False-Alarm probability using the Baluev approximation.
 
         Parameters
@@ -296,8 +296,8 @@ class LombScarglePeriodogramMulti(DiaObjectCalculationPlugin):
             The input time axis.
         n : `int`
             The number of detections.
-        maxPeriod : `float`
-            The maximum period in the grid.
+        maxFrequency : `float`
+            The maximum frequency computed in the periodogram grid.
         zmax : `float`
             The maximum power in the grid.
 
@@ -314,8 +314,10 @@ class LombScarglePeriodogramMulti(DiaObjectCalculationPlugin):
         if n <= 2:
             return np.nan
 
-        gam_ratio = math.factorial(int((n - 1)/2)) / math.factorial(int((n - 2)/2))
-        fu = 1/maxPeriod
+        # Gamma((n - 1)/2) / Gamma((n - 2)/2), evaluated in log space so that
+        # half-integer arguments are correct and large n does not overflow.
+        gam_ratio = np.exp(gammaln((n - 1)/2) - gammaln((n - 2)/2))
+        fu = maxFrequency
         return gam_ratio * np.sqrt(
             4*np.pi*statistics.variance(time)
         ) * fu * (1-zmax)**((n-4)/2) * np.sqrt(zmax)
@@ -449,7 +451,7 @@ class LombScarglePeriodogramMulti(DiaObjectCalculationPlugin):
             power = lsp.power(f_grid)
 
             fap_estimate = self.calculate_baluev_fap(
-                time, len(time), period[np.argmax(power)], np.max(power))
+                time, len(time), f_grid[-1], np.max(power))
 
             params_table_new = self.generate_lsp_params(lsp, f_grid[np.argmax(power)], bands)
 
