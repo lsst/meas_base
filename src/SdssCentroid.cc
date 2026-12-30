@@ -239,10 +239,60 @@ int doMeasureCentroidImpl(double *xCenter,                 // output; x-position
     return 0;
 }
 
+/*
+ * Return the matrix that smooths a row of pixels with a Gaussian and then bins it.
+ *
+ * The rows are the bins and the columns are the pixels.  The bin in the middle is centered on the pixel in
+ * the middle, so that a symmetric row stays symmetric, and the sum of a row is conserved.  The binning adds
+ * (bin^2 - 1)/12 to the variance of a row.  The variance of the Gaussian is that of the PSF times bin^2 - 1,
+ * less this, so that a row with the width of the PSF is as wide after the binning, in units of bins, as it was
+ * before.
+ */
+Eigen::MatrixXd makeBinningMatrix(int size, double variance, int bin) {
+    if (bin == 1) return Eigen::MatrixXd::Identity(size, size);
+    int const middle = size / 2;
+    // The lower limit is for a PSF that is narrower than a pixel.
+    double const smoothing = std::max(variance - 1.0 / 12.0, 0.01) * (bin * bin - 1);
+    Eigen::MatrixXd result = Eigen::MatrixXd::Zero(size, size);
+    for (int i = 0; i < size; ++i) {
+        for (int j = 0; j < size; ++j) {
+            for (int k = 0; k < bin; ++k) {
+                double const distance = bin * (i - middle) + k - 0.5 * (bin - 1) - (j - middle);
+                result(i, j) += std::exp(-0.5 * distance * distance / smoothing);
+            }
+        }
+    }
+    return result / result.col(middle).sum();
+}
+
+/*
+ * Return the kernel that smooths an image that is binned by binX and binY.
+ *
+ * The symmetric part of the kernel is that of the PSF with bins in place of pixels, so the smoothing length
+ * grows with the binning.  The image of a source has the asymmetry of the PSF in pixels, however, whatever the
+ * binning is.  The antisymmetric part of the PSF is therefore smoothed and binned in the same way as the image;
+ * with the asymmetry of a PSF that grows with the binning, the position would be shifted.  This removes the
+ * shift completely for a PSF with the profile of a Gaussian, and most of it for other profiles.
+ */
+std::shared_ptr<afw::math::Kernel const> makeBinnedKernel(afw::detection::Psf const &psf,
+                                                          geom::Point2D const &center,
+                                                          afw::geom::ellipses::Quadrupole const &shape,
+                                                          int binX, int binY) {
+    auto const image = psf.computeKernelImage(center);
+    Eigen::MatrixXd const original = ndarray::asEigenMatrix(image->getArray());
+    Eigen::MatrixXd const rotated = original.reverse();
+    afw::image::Image<afw::math::Kernel::Pixel> result(image->getDimensions());
+    ndarray::asEigenMatrix(result.getArray()) =
+            0.5 * (original + rotated) +
+            makeBinningMatrix(image->getHeight(), shape.getIyy(), binY) * (0.5 * (original - rotated)) *
+                    makeBinningMatrix(image->getWidth(), shape.getIxx(), binX).transpose();
+    return std::make_shared<afw::math::FixedKernel>(result);
+}
+
 template <typename MaskedImageT>
 std::tuple<MaskedImageT, double, int> smoothAndBinImage(std::shared_ptr<afw::detection::Psf const> psf, int const x,
                                                         const int y, MaskedImageT const &mimage, int binX, int binY,
-                                                        FlagHandler _flagHandler) {
+                                                        bool binKernel, FlagHandler _flagHandler) {
     geom::Point2D const center(x + mimage.getX0(), y + mimage.getY0());
     afw::geom::ellipses::Quadrupole const &shape = psf->computeShape(center);
     double const smoothingSigma = shape.getDeterminantRadius();
@@ -252,7 +302,9 @@ std::tuple<MaskedImageT, double, int> smoothAndBinImage(std::shared_ptr<afw::det
     double const nEffective = 4 * M_PI * smoothingSigma * smoothingSigma;  // correct for a Gaussian
 #endif
 
-    std::shared_ptr<afw::math::Kernel const> kernel = psf->getLocalKernel(center);
+    std::shared_ptr<afw::math::Kernel const> kernel =
+            binKernel && (binX > 1 || binY > 1) ? makeBinnedKernel(*psf, center, shape, binX, binY)
+                                                : psf->getLocalKernel(center);
     int const kWidth = kernel->getWidth();
     int const kHeight = kernel->getHeight();
 
@@ -335,11 +387,11 @@ void SdssCentroidAlgorithm::measure(afw::table::SourceRecord &measRecord,
     bool stopBinning = false;
     for (int binsize = 1; binsize <= _ctrl.binmax; binsize *= 2) {
         std::tuple<MaskedImageT, double, int> smoothResult =
-            smoothAndBinImage(psf, x, y, mimage, binX, binY, _flagHandler);
+            smoothAndBinImage(psf, x, y, mimage, binX, binY, _ctrl.binKernel, _flagHandler);
         int errorFlag = std::get<2>(smoothResult);
         if (errorFlag == static_cast<int>(EDGE.number)) {
             psf = std::make_shared<afw::detection::GaussianPsf>(5, 5, 0.5);
-            smoothResult = smoothAndBinImage(psf, x, y, mimage, binX, binY, _flagHandler);
+            smoothResult = smoothAndBinImage(psf, x, y, mimage, binX, binY, _ctrl.binKernel, _flagHandler);
             stopBinning = true;
             errorFlag = std::get<2>(smoothResult);
             if (errorFlag == 0) {
