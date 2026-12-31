@@ -50,6 +50,7 @@ public:
     LSST_CONTROL_FIELD(binmax, int, "maximum allowed binning");
     LSST_CONTROL_FIELD(peakMin, double, "if the peak's less than this insist on binning at least once");
     LSST_CONTROL_FIELD(wfac, double, "fiddle factor for adjusting the binning");
+    LSST_CONTROL_FIELD(binKernel, bool, "Bin the PSF model in the same way as the image?");
     LSST_CONTROL_FIELD(doFootprintCheck, bool, "Do check that the centroid is contained in footprint.");
     LSST_CONTROL_FIELD(
             maxDistToPeak, double,
@@ -62,7 +63,12 @@ public:
      */
 
     SdssCentroidControl()
-            : binmax(16), peakMin(-1.0), wfac(1.5), doFootprintCheck(true), maxDistToPeak(1.) {}
+            : binmax(16),
+              peakMin(-1.0),
+              wfac(1.5),
+              binKernel(true),
+              doFootprintCheck(true),
+              maxDistToPeak(1.) {}
 };
 
 /**

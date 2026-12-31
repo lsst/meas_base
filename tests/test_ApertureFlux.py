@@ -147,6 +147,28 @@ class ApertureFluxTestCase(lsst.utils.tests.TestCase):
         self.assertTrue(invalid2.getFlag(ApertureFluxAlgorithm.SINC_COEFFS_TRUNCATED.number))
         self.assertFalse(np.isnan(invalid2.instFlux))
 
+    def testSincGaussian(self):
+        """Test sinc fluxes of Gaussians against the analytic value.
+
+        The apertures include small ones, for which the coefficient image is
+        only a little larger than the aperture.
+        """
+        x, y = np.meshgrid(np.arange(self.bbox.getBeginX(), self.bbox.getEndX()),
+                           np.arange(self.bbox.getBeginY(), self.bbox.getEndY()))
+        image = lsst.afw.image.ImageF(self.bbox)
+        for sigma in (1.5, 2.0, 2.5):
+            for dx, dy in ((0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (-0.3, 0.2)):
+                center = lsst.geom.Point2D(60.0 + dx, -60.0 + dy)
+                r2 = (x - center.getX())**2 + (y - center.getY())**2
+                image.array[:, :] = np.exp(-0.5*r2/sigma**2)/(2*np.pi*sigma**2)
+                for radius in (2.0, 3.0, 4.0, 4.5, 6.0):
+                    with self.subTest(sigma=sigma, dx=dx, dy=dy, radius=radius):
+                        ellipse = lsst.afw.geom.Ellipse(
+                            lsst.afw.geom.ellipses.Axes(radius, radius, 0.0), center)
+                        result = ApertureFluxAlgorithm.computeSincFlux(image, ellipse, self.ctrl)
+                        expected = 1.0 - np.exp(-0.5*(radius/sigma)**2)
+                        self.assertFloatsAlmostEqual(result.instFlux, expected, rtol=3E-3)
+
 
 class CircularApertureFluxTestCase(AlgorithmTestCase, lsst.utils.tests.TestCase):
     """Test case for the CircularApertureFlux algorithm/plugin.

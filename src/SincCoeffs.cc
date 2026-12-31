@@ -345,10 +345,12 @@ std::shared_ptr<afw::image::Image<PixelT>> calcImageKSpaceCplx(double const rad1
                                                                double const posAng,
                                                                double const ellipticity) {
     // we only need a half-width due to symmetry
-    // make the hwid 2*rad2 so we have some buffer space and round up to the next power of 2
+    // make the hwid 2*rad2 so we have some buffer space and round up to the next power of 2.
+    // The coefficients are later shifted with a warping kernel that leaves a border of up to 5 pixels
+    // unshifted, so even for a small aperture hwid must be at least 16 to keep that border outside it.
     int log2 = static_cast<int>(::ceil(::log10(2.0 * rad2) / log10(2.0)));
-    if (log2 < 3) {
-        log2 = 3;
+    if (log2 < 4) {
+        log2 = 4;
     }
     int hwid = pow(2, log2);
     int wid = 2 * hwid - 1;
@@ -421,10 +423,12 @@ std::shared_ptr<afw::image::Image<PixelT>> calcImageKSpaceCplx(double const rad1
 template <typename PixelT>
 std::shared_ptr<afw::image::Image<PixelT>> calcImageKSpaceReal(double const rad1, double const rad2) {
     // we only need a half-width due to symmertry
-    // make the hwid 2*rad2 so we have some buffer space and round up to the next power of 2
+    // make the hwid 2*rad2 so we have some buffer space and round up to the next power of 2.
+    // The coefficients are later shifted with a warping kernel that leaves a border of up to 5 pixels
+    // unshifted, so even for a small aperture hwid must be at least 16 to keep that border outside it.
     int log2 = static_cast<int>(::ceil(::log10(2.0 * rad2) / log10(2.0)));
-    if (log2 < 3) {
-        log2 = 3;
+    if (log2 < 4) {
+        log2 = 4;
     }
     int hwid = pow(2, log2);
     int wid = 2 * hwid - 1;

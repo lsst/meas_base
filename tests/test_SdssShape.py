@@ -25,6 +25,7 @@ import numpy as np
 
 import lsst.geom
 import lsst.afw.geom
+import lsst.afw.image
 import lsst.afw.table
 import lsst.meas.base
 import lsst.meas.base.tests
@@ -211,6 +212,45 @@ class SdssShapeTestCase(lsst.meas.base.tests.AlgorithmTestCase, lsst.utils.tests
             self.assertFloatsAlmostEqual(record.get("base_SdssShape_xxErr"), 0.05, rtol=0.5)
             self.assertFloatsAlmostEqual(record.get("base_SdssShape_yyErr"), 0.05, rtol=0.5)
             self.assertFloatsAlmostEqual(record.get("base_SdssShape_xyErr"), 0.05, rtol=0.5)
+
+
+class SdssShapeNarrowTestCase(lsst.utils.tests.TestCase):
+    """Test the fluxes with weights that are narrower than half a pixel, for
+    which each pixel is divided into 16 parts.
+    """
+
+    def makeImage(self, function):
+        """Make an image with a variance of 1 from a function of x and y."""
+        image = lsst.afw.image.MaskedImageF(41, 41)
+        y, x = np.mgrid[0:41, 0:41]
+        image.image.array[:] = function(x, y)
+        image.variance.array[:] = 1.0
+        return image
+
+    def testFixedMomentsFlux(self):
+        """The flux of a flat image is twice the integral of the weight."""
+        image = self.makeImage(lambda x, y: 1.0)
+        for sigma in (0.15, 0.2, 0.3, 0.499, 0.501, 1.0, 2.0):
+            for center in ((20.0, 20.0), (20.2, 19.9), (20.5, 20.45)):
+                with self.subTest(sigma=sigma, center=center):
+                    shape = lsst.afw.geom.Quadrupole(sigma**2, sigma**2, 0.0)
+                    result = lsst.meas.base.SdssShapeAlgorithm.computeFixedMomentsFlux(
+                        image, shape, lsst.geom.Point2D(*center))
+                    self.assertFloatsAlmostEqual(result.instFlux, 4*np.pi*sigma**2, rtol=0.03)
+
+    def testAdaptiveMomentsFlux(self):
+        """The flux of a narrow star is similar to the sum of its pixels.
+
+        The fit leaves out pixels with a corner outside 3 sigma, so the flux of
+        a narrow star is up to 30% too small.
+        """
+        control = lsst.meas.base.SdssShapeControl()
+        for sigma in (0.45, 0.5, 0.6, 1.0):
+            with self.subTest(sigma=sigma):
+                image = self.makeImage(lambda x, y: 100*np.exp(-0.5*((x - 20)**2 + (y - 20)**2)/sigma**2))
+                result = lsst.meas.base.SdssShapeAlgorithm.computeAdaptiveMoments(
+                    image, lsst.geom.Point2D(20, 20), False, control)
+                self.assertFloatsAlmostEqual(result.instFlux, image.image.array.sum(dtype=float), rtol=0.35)
 
 
 class SdssShapeTransformTestCase(lsst.meas.base.tests.FluxTransformTestCase,

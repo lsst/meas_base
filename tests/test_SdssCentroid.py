@@ -26,7 +26,10 @@ import numpy as np
 import lsst.geom
 from lsst.meas.base.tests import (AlgorithmTestCase, CentroidTransformTestCase,
                                   SingleFramePluginTransformSetupHelper)
+import lsst.afw.detection
 import lsst.afw.geom
+import lsst.afw.image
+import lsst.afw.table
 import lsst.utils.tests
 
 # N.B. Some tests here depend on the noise realization in the test data
@@ -36,6 +39,69 @@ import lsst.utils.tests
 # these with an "rng dependent" comment.  In most cases, they test that
 # the measured instFlux lies within 2 sigma of the correct value, which we
 # should expect to fail sometimes.
+
+
+class AsymmetricPsf(lsst.afw.detection.Psf):
+    """A PSF made of two round Gaussians that have different centers.
+
+    Parameters
+    ----------
+    size : `int`, optional
+        Number of rows and columns of the kernel image.
+    """
+
+    components = ((0.75, 0.0, 0.0, 2.0), (0.25, 1.0, -0.7, 3.0))
+    """Flux, x and y of the center, and sigma of each Gaussian (`tuple`)."""
+
+    def __init__(self, size=35):
+        lsst.afw.detection.Psf.__init__(self, isFixed=True)
+        self.size = size
+
+    @classmethod
+    def evaluate(cls, x, y, sigma=0.0):
+        """Return the PSF convolved with a round Gaussian.
+
+        Parameters
+        ----------
+        x, y : `numpy.ndarray`
+            Position relative to that of the source.
+        sigma : `float`, optional
+            Size of the Gaussian.
+
+        Returns
+        -------
+        values : `numpy.ndarray`
+            Surface brightness for a flux of 1.
+        """
+        result = 0.0
+        for flux, x0, y0, s in cls.components:
+            variance = s**2 + sigma**2
+            result = result + flux*np.exp(-0.5*((x - x0)**2 + (y - y0)**2)/variance)/(2*np.pi*variance)
+        return result
+
+    def _doComputeKernelImage(self, position=None, color=None):
+        image = lsst.afw.image.ImageD(self.computeBBox(self.getAveragePosition()))
+        y, x = np.mgrid[image.getY0():image.getY0() + self.size, image.getX0():image.getX0() + self.size]
+        image.array[:, :] = self.evaluate(x, y)
+        image.array[:, :] /= image.array.sum()
+        return image
+
+    def _doComputeBBox(self, position=None, color=None):
+        return lsst.geom.Box2I(lsst.geom.Point2I(-(self.size//2), -(self.size//2)),
+                               lsst.geom.Extent2I(self.size, self.size))
+
+    def _doComputeShape(self, position=None, color=None):
+        return lsst.afw.geom.Quadrupole(5.0, 5.0, 0.0)
+
+
+class WingedPsf(AsymmetricPsf):
+    """A round PSF with wings, made of two concentric Gaussians.
+    """
+
+    components = ((0.7, 0.0, 0.0, 2.0), (0.3, 0.0, 0.0, 5.0))
+
+    def getAveragePosition(self):
+        return lsst.geom.Point2D(0.0, 0.0)
 
 
 class SdssCentroidTestCase(AlgorithmTestCase, lsst.utils.tests.TestCase):
@@ -116,6 +182,134 @@ class SdssCentroidTestCase(AlgorithmTestCase, lsst.utils.tests.TestCase):
             self.assertFloatsAlmostEqual(yErrMean, yStandardDeviation, rtol=0.2)   # rng dependent
             self.assertLess(abs(xMean - x), 3.0*xErrMean / nSamples**0.5)   # rng dependent
             self.assertLess(abs(yMean - y), 3.0*yErrMean / nSamples**0.5)   # rng dependent
+
+    def testBinnedUncertainty(self):
+        """Test that the reported uncertainty of an extended source, for which
+        the image is binned, agrees with a Monte Carlo test.
+        """
+        shape = lsst.afw.geom.Quadrupole(12.0, 12.0, 0.0)
+        dataset = lsst.meas.base.tests.TestDataset(self.bbox)
+        dataset.addSource(100000.0, self.center, shape)
+        for binmax in (1, 16):
+            with self.subTest(binmax=binmax):
+                ctrl = lsst.meas.base.SdssCentroidControl()
+                ctrl.binmax = binmax
+                algorithm, schema = self.makeAlgorithm(ctrl)
+                xList = []
+                xErrList = []
+                for repeat in range(300):
+                    exposure, catalog = dataset.realize(100.0, schema, randomSeed=repeat)
+                    record = catalog[0]
+                    algorithm.measure(record, exposure)
+                    xList.append(record.get("base_SdssCentroid_x"))
+                    xErrList.append(record.get("base_SdssCentroid_xErr"))
+                self.assertFloatsAlmostEqual(np.mean(xErrList), np.std(xList), rtol=0.3)  # rng dependent
+
+    def testAsymmetricPsf(self):
+        """Test that the position does not depend on the size of the source if
+        the PSF is asymmetric.
+        """
+        bbox = lsst.geom.Box2I(lsst.geom.Point2I(-60, -70), lsst.geom.Extent2I(221, 241))
+        dataset = lsst.meas.base.tests.TestDataset(bbox)
+        dataset.addSource(100000.0, self.center)
+        algorithm, schema = self.makeAlgorithm()
+        exposure, catalog = dataset.realize(1.0, schema, randomSeed=0)
+        exposure.setPsf(AsymmetricPsf())
+        y, x = np.mgrid[bbox.beginY:bbox.endY, bbox.beginX:bbox.endX]
+        record = catalog[0]
+        # With the last three sizes the image is binned by 2, 2 and 4. The
+        # correction for the asymmetry is exact only for a PSF with the profile
+        # of a Gaussian, so a small part of the shift is left with binning.
+        for sigma in (0.0, 1.0, 3.0, 4.0, 7.0):
+            with self.subTest(sigma=sigma):
+                image = AsymmetricPsf.evaluate(x - self.center.x, y - self.center.y, sigma)
+                exposure.image.array[:, :] = 1.0E5*image
+                algorithm.measure(record, exposure)
+                self.assertFalse(record.get("base_SdssCentroid_flag"))
+                self.assertFloatsAlmostEqual(record.get("base_SdssCentroid_x"), self.center.x,
+                                             atol=0.02, rtol=None)
+                self.assertFloatsAlmostEqual(record.get("base_SdssCentroid_y"), self.center.y,
+                                             atol=0.02, rtol=None)
+
+    def testRoundPsf(self):
+        """Test that binning a round PSF does not change the position, also if
+        the peak is far from the center, as it can be in a saturated star.
+        """
+        bbox = lsst.geom.Box2I(lsst.geom.Point2I(0, 0), lsst.geom.Extent2I(601, 601))
+        center = lsst.geom.Point2D(300.3, 299.6)
+        y, x = np.mgrid[bbox.beginY:bbox.endY, bbox.beginX:bbox.endX]
+        image = np.exp(-0.5*((x - center.x)**2 + (y - center.y)**2)/6.0**2)
+        exposure = lsst.afw.image.ExposureF(bbox)
+        exposure.image.array[:, :] = 1.0E5*np.minimum(image, 0.1)
+        exposure.variance.array[:, :] = 100.0
+        exposure.setPsf(lsst.afw.detection.GaussianPsf(11, 11, 1.5))
+        for offset in (-12, -8, 8, 12):
+            positions = []
+            for binKernel in (True, False):
+                control = lsst.meas.base.SdssCentroidControl()
+                control.binKernel = binKernel
+                control.doFootprintCheck = False
+                control.maxDistToPeak = -1.0
+                schema = lsst.afw.table.SourceTable.makeMinimalSchema()
+                schema.getAliasMap().set("slot_Centroid", "centroid")
+                algorithm = lsst.meas.base.SdssCentroidAlgorithm(control, "centroid", schema)
+                record = lsst.afw.table.SourceCatalog(schema).addNew()
+                peak = lsst.geom.Point2I(300 + offset, 300)
+                footprint = lsst.afw.detection.Footprint(lsst.afw.geom.SpanSet.fromShape(5, offset=peak))
+                footprint.addPeak(peak.x, peak.y, 1.0)
+                record.setFootprint(footprint)
+                algorithm.measure(record, exposure)
+                positions.append(record.getCentroid())
+            with self.subTest(offset=offset):
+                self.assertPairsAlmostEqual(positions[0], positions[1], maxDiff=0.05)
+
+    def testRoundPsfWithWings(self):
+        """Test that the kernel for a binned image has the profile of the PSF.
+
+        The amount of binning depends on the width of the smoothed source, so
+        a kernel with another profile changes the scatter of the positions.
+        """
+        bbox = lsst.geom.Box2I(lsst.geom.Point2I(0, 0), lsst.geom.Extent2I(401, 401))
+        center = lsst.geom.Point2D(200.3, 199.6)
+        y, x = np.mgrid[bbox.beginY:bbox.endY, bbox.beginX:bbox.endX]
+        source = 100.0*np.exp(-0.5*((x - center.x)**2 + (y - center.y)**2)/4.0**2)
+        exposure = lsst.afw.image.ExposureF(bbox)
+        exposure.variance.array[:, :] = 100.0
+        exposure.setPsf(WingedPsf())
+        rng = np.random.RandomState(5)
+        peak = lsst.geom.Point2I(200, 200)
+        footprint = lsst.afw.detection.Footprint(lsst.afw.geom.SpanSet.fromShape(15, offset=peak))
+        footprint.addPeak(peak.x, peak.y, 1.0)
+        for i in range(20):
+            exposure.image.array[:, :] = source + rng.normal(scale=10.0, size=source.shape)
+            positions = []
+            for binKernel in (True, False):
+                control = lsst.meas.base.SdssCentroidControl()
+                control.binKernel = binKernel
+                control.maxDistToPeak = -1.0
+                algorithm, schema = self.makeAlgorithm(control)
+                record = lsst.afw.table.SourceCatalog(schema).addNew()
+                record.setFootprint(footprint)
+                algorithm.measure(record, exposure)
+                positions.append(lsst.geom.Point2D(record.get("base_SdssCentroid_x"),
+                                                   record.get("base_SdssCentroid_y")))
+            with self.subTest(i=i):
+                self.assertPairsAlmostEqual(positions[0], positions[1], maxDiff=1E-4)
+
+    def testUncertaintyUnits(self):
+        """Test that the uncertainty does not depend on the units of the image.
+        """
+        algorithm, schema = self.makeAlgorithm()
+        exposure, catalog = self.dataset.realize(10.0, schema, randomSeed=0)
+        record = catalog[0]
+        errors = []
+        for scale in (1.0, 1E-4):
+            scaled = exposure.clone()
+            scaled.image.array[:, :] *= scale
+            scaled.variance.array[:, :] *= scale**2
+            algorithm.measure(record, scaled)
+            errors.append((record.get("base_SdssCentroid_xErr"), record.get("base_SdssCentroid_yErr")))
+        self.assertFloatsAlmostEqual(np.array(errors[1]), np.array(errors[0]), rtol=1E-4)
 
     def testEdge(self):
         task = self.makeSingleFrameMeasurementTask("base_SdssCentroid")

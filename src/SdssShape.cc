@@ -202,7 +202,6 @@ static void calcmom(ImageT const &image,                             // the imag
     float tmod, ymod;
     float X, Y;  // sub-pixel interpolated [xy]
     float weight;
-    float tmp;
     double sum, sumx, sumy, sumxx, sumyy, sumxy, sums4;
 
     if (w11 < 0 ||  w11 > 1e6 || fabs(w12) > 1E6 || w22 < 0 || w22 > 1e6) {
@@ -232,22 +231,15 @@ static void calcmom(ImageT const &image,                             // the imag
                 float const xl = x - 0.375;
                 float const xh = x + 0.375;
 
-                float expon = xl * xl * w11 + yl * yl * w22 + 2.0 * xl * yl * w12;
-                tmp = xh * xh * w11 + yh * yh * w22 + 2.0 * xh * yh * w12;
-                expon = (expon > tmp) ? expon : tmp;
-                tmp = xl * xl * w11 + yh * yh * w22 + 2.0 * xl * yh * w12;
-                expon = (expon > tmp) ? expon : tmp;
-                tmp = xh * xh * w11 + yl * yl * w22 + 2.0 * xh * yl * w12;
-                expon = (expon > tmp) ? expon : tmp;
-
-                if (expon <= 9.0) {
-                    tmod = *ptr - bkgd;
-                    for (Y = yl; Y <= yh; Y += 0.25) {
-                        double const interpY2 = Y * Y;
-                        for (X = xl; X <= xh; X += 0.25) {
-                            double const interpX2 = X * X;
-                            double const interpXy = X * Y;
-                            expon = interpX2 * w11 + 2 * interpXy * w12 + interpY2 * w22;
+                // The cut applies to each part, because the weight can be much narrower than a pixel.
+                tmod = (*ptr - bkgd) / 16;  // each part has 1/16 of the area of the pixel
+                for (Y = yl; Y <= yh; Y += 0.25) {
+                    double const interpY2 = Y * Y;
+                    for (X = xl; X <= xh; X += 0.25) {
+                        double const interpX2 = X * X;
+                        double const interpXy = X * Y;
+                        float const expon = interpX2 * w11 + 2 * interpXy * w12 + interpY2 * w22;
+                        if (expon <= 14.0) {
                             weight = std::exp(-0.5 * expon);
 
                             ymod = tmod * weight;
@@ -329,7 +321,7 @@ static int calcmom(ImageT const &image,                             // the image
                 expon = (expon > tmp) ? expon : tmp;
 
                 if (expon <= 9.0) {
-                    tmod = *ptr - bkgd;
+                    tmod = (*ptr - bkgd) / 16;  // each part has 1/16 of the area of the pixel
                     for (Y = yl; Y <= yh; Y += 0.25) {
                         double const interpY2 = Y * Y;
                         for (X = xl; X <= xh; X += 0.25) {

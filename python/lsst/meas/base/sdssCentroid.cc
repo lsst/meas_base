@@ -50,6 +50,7 @@ PyCentroidControl declareCentroidControl(lsst::cpputils::python::WrapperCollecti
         LSST_DECLARE_CONTROL_FIELD(cls, SdssCentroidControl, binmax);
         LSST_DECLARE_CONTROL_FIELD(cls, SdssCentroidControl, peakMin);
         LSST_DECLARE_CONTROL_FIELD(cls, SdssCentroidControl, wfac);
+        LSST_DECLARE_CONTROL_FIELD(cls, SdssCentroidControl, binKernel);
         LSST_DECLARE_CONTROL_FIELD(cls, SdssCentroidControl, doFootprintCheck);
         LSST_DECLARE_CONTROL_FIELD(cls, SdssCentroidControl, maxDistToPeak);
 
